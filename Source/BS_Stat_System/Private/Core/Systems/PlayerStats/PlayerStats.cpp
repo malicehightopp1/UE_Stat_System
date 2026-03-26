@@ -3,6 +3,7 @@
 #include "Core/Systems/PlayerStats/PlayerStats.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
 #include "Kismet/GameplayStatics.h"
 
 // Sets default values for this component's properties
@@ -21,7 +22,12 @@ UPlayerStats::UPlayerStats()
 	mDisplayMana = 0;
 	bIsLerpingHealth = false;
 	bIsLerpingMana = false;
-	
+
+	//setting default xp values
+	mCurrentXp = 0;
+	mCurrentLevel = 1;
+	mMaxXp = 100;
+	mStatPoints = 0;
 }
 
 // Called when the game starts
@@ -32,6 +38,10 @@ void UPlayerStats::BeginPlay()
 	//setting players health to max health on start *so we increase the max health later not the current health*
 	mCurrentHealth = mMaxHealth;
 	mCurrentMana = mMaxMana;
+
+	mMaxXp = 100; //base value
+	mCurrentXp = 0; //base value
+	mCurrentLevel = 1; //base value
 
 	//setting lerping values
 	mDisplayHealth = mCurrentHealth;
@@ -47,11 +57,15 @@ void UPlayerStats::BeginPlay()
 		if (mPlayerStatWidget)
 		{
 			mPlayerStatWidget->AddToViewport();
-			
+
+			mXpTextBox = Cast<UTextBlock>(mPlayerStatWidget->GetWidgetFromName("PlayerXpText"));
+			mPlayerLevel = Cast<UTextBlock>(mPlayerStatWidget->GetWidgetFromName("PlayerLevel"));
 			mHealthBar = Cast<UProgressBar>(mPlayerStatWidget->GetWidgetFromName("PlayerHealthBar"));
 			mManaBar = Cast<UProgressBar>(mPlayerStatWidget->GetWidgetFromName("PlayerManaBar"));
 			
 			RefreshStatUI(mCurrentHealth, mCurrentMana);
+			RefreshXpChange(mCurrentXp);
+			RefreshLevelChange(mCurrentLevel);
 			
 			OnStatChangeCall.AddDynamic(this, &UPlayerStats::RefreshStatUI);
 		}
@@ -143,6 +157,7 @@ void UPlayerStats::UpdateManaLerp()
 		GetWorld()->GetTimerManager().ClearTimer(mManaTimerHandle);
 	}
 }
+
 #pragma endregion
 #pragma region UIHandle
 void UPlayerStats::RefreshStatUI(float HealthToChange, float ManaToChange) //setting values to a percent before sending them to the percent bar
@@ -160,5 +175,44 @@ void UPlayerStats::RefreshStatUI(float HealthToChange, float ManaToChange) //set
 		mManaBar->SetPercent(ManaToChange / mMaxMana);
 	}
 }
-#pragma endregion
 
+void UPlayerStats::RefreshXpChange(int XpToChange)
+{
+	if (mXpTextBox)
+	{
+		FText currentXpText = FText::AsNumber(XpToChange);
+		currentXpText = FText::Format(FText::FromString("Xp: {0} / {1}"), mCurrentXp, mMaxXp);
+		mXpTextBox->SetText(currentXpText);
+	}
+}
+
+void UPlayerStats::RefreshLevelChange(int LevelchangeToChange)
+{
+	if (mPlayerLevel)
+	{
+		FText currentLevelText = FText::AsNumber(LevelchangeToChange);
+		currentLevelText = FText::Format(FText::FromString("Level: {0}"), LevelchangeToChange);
+		mPlayerLevel->SetText(currentLevelText);
+	}
+}
+#pragma endregion
+void UPlayerStats::XpChange(int newExperience)
+{
+	mCurrentXp += newExperience;
+
+	while (mCurrentXp >= mMaxXp) //to allow muiltple levels at once
+	{
+		int remainder = mCurrentXp - mMaxXp;
+		LevelUp();
+		mCurrentXp = remainder;
+	}
+	RefreshXpChange(mCurrentXp);
+}
+
+void UPlayerStats::LevelUp()
+{
+	mStatPoints++;
+	mCurrentLevel++;
+	mMaxXp += 125;
+	RefreshLevelChange(mCurrentLevel);
+}
